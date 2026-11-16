@@ -1,93 +1,234 @@
 # dotfiles
 
+The whole machine is described declaratively in a single file — [`mise.toml`](mise.toml), a symlink to [`home/.config/mise/config.toml`](home/.config/mise/config.toml). Everything that lands in `$HOME` lives under `home/` at the path it has there; the repo root holds only what belongs to the repo itself.
+macOS only.
+Requires mise 2026.11.4 or newer; CI uses 2026.11.4 explicitly.
+It is applied by [`mise bootstrap`](https://mise.jdx.dev/bootstrap.html): system
+packages, git repos, dotfile symlinks, login shell and tools.
 
+## A new mac, from scratch
 
-## Getting started
+Five steps. You will be asked for a password twice — that is normal, it is
+spelled out below where.
 
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
+### 1. Xcode Command Line Tools
 
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
+On a clean macOS `git` and `make` are stubs, so the very first command pops up
+the GUI installer. Better to launch it up front and wait:
 
-## Add your files
-
-- [ ] [Create](https://docs.gitlab.com/ee/user/project/repository/web_editor.html#create-a-file) or [upload](https://docs.gitlab.com/ee/user/project/repository/web_editor.html#upload-a-file) files
-- [ ] [Add files using the command line](https://docs.gitlab.com/ee/gitlab-basics/add-file.html#add-a-file-using-the-command-line) or push an existing Git repository with the following command:
-
+```sh
+xcode-select --install
 ```
-cd existing_repo
-git remote add origin https://git.netcracker.com/mako0216/dotfiles.git
-git branch -M master
-git push -uf origin master
+
+### 2. Get a GitHub token
+
+`[tools]` is almost entirely on `latest`, so mise goes to `api.github.com` for
+versions, where anonymous access gets 60 requests per hour — not enough for a
+toolset this size. Normally the token comes from `gh`
+(`github.credential_command` in `[settings]`), but on a fresh machine `gh` is not
+authenticated yet, so for the first run the PAT has to be pulled out of 1Password
+by hand (from a phone or the web). Without a token bootstrap does not fail, but it drowns in `429`s and
+retries.
+
+### 3. Clone over https
+
+There are no ssh keys on a new machine yet, so not `git@`:
+
+```sh
+git clone https://github.com/mokevnin/dotfiles.git ~/dotfiles
+cd ~/dotfiles
 ```
 
-## Integrate with your tools
+Later, once the keys are in place: `git remote set-url origin git@github.com:mokevnin/dotfiles.git`.
 
-- [ ] [Set up project integrations](https://git.netcracker.com/mako0216/dotfiles/-/settings/integrations)
+### 4. Run it
 
-## Collaborate with your team
+```sh
+export GITHUB_TOKEN=…   # from step 2
+make install
+```
 
-- [ ] [Invite team members and collaborators](https://docs.gitlab.com/ee/user/project/members/)
-- [ ] [Create a new merge request](https://docs.gitlab.com/ee/user/project/merge_requests/creating_merge_requests.html)
-- [ ] [Automatically close issues from merge requests](https://docs.gitlab.com/ee/user/project/issues/managing_issues.html#closing-issues-automatically)
-- [ ] [Enable merge request approvals](https://docs.gitlab.com/ee/user/project/merge_requests/approvals/)
-- [ ] [Set auto-merge](https://docs.gitlab.com/ee/user/project/merge_requests/merge_when_pipeline_succeeds.html)
+`make install` = install Homebrew, install mise with it, and run `mise bootstrap
+--yes`. Nothing has to be on the machine beforehand. Run it **from
+`~/dotfiles`** — why, is explained below in "What lives where". The `--yes` flag
+is also what keeps mise from asking whether you trust the config.
 
-## Test and Deploy
+What happens, in order:
 
-Use the built-in continuous integration in GitLab.
+| | |
+|---|---|
+| `brew` target | installs Homebrew if it is missing — **asks for a password** |
+| `mise` target | `brew install mise` |
+| `pre-packages` hook | the same Homebrew installer, for the case where bootstrap is run without the Makefile. Here brew already exists, so it does nothing |
+| `[bootstrap.packages]` | brew formulae and casks, GUI apps included. `pkg` casks (`docker-desktop`, `zoom`, `nordvpn`, `session-manager-plugin`) go through `installer(8)` and **ask for a password** |
+| `[bootstrap.directories]` | creates `~/Downloads/Screenshots`, the folder the screenshot preference below points at. macOS does not create it, and a screenshot taken into a missing folder goes nowhere |
+| `[bootstrap.repos]` | clones oh-my-zsh — only its plugin files are used |
+| `[dotfiles]` | symlinks `~/.config/nvim`, `~/.config/mise/config.toml`, `~/.gitconfig`, `~/.config/starship.toml`, `~/.config/zsh/rc.zsh`, and writes the one line of `.zshrc` that sources the last of them |
+| `[bootstrap.user]` | login shell set to `/bin/zsh`. macOS has shipped zsh as the default since Catalina, so on a stock mac this is already true and nothing happens — the line is here to state it, not to change it |
+| `[bootstrap.macos]` | the preferences that were changed on this machine by hand: Dock on the left and hidden, tap to click, every text substitution off, screenshots into `~/Downloads/Screenshots`. Only these — anything still at the macOS default is deliberately not declared. Neither Dock nor Finder is restarted, so `killall Dock` afterwards |
+| `mise install` | the whole toolset, `yc` included. The longest part |
 
-- [ ] [Get started with GitLab CI/CD](https://docs.gitlab.com/ee/ci/quick_start/index.html)
-- [ ] [Analyze your code for known vulnerabilities with Static Application Security Testing (SAST)](https://docs.gitlab.com/ee/user/application_security/sast/)
-- [ ] [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/ee/topics/autodevops/requirements.html)
-- [ ] [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/ee/user/clusters/agent/)
-- [ ] [Set up protected environments](https://docs.gitlab.com/ee/ci/environments/protected_environments.html)
+If mise is already on the machine, steps 3–4 collapse into a single command:
 
-***
+```sh
+mise bootstrap --from https://github.com/mokevnin/dotfiles.git --from-dir ~/dotfiles --config-dir home/.config/mise --yes
+```
 
-# Editing this README
+### 5. A new shell
 
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thanks to [makeareadme.com](https://www.makeareadme.com/) for this template.
+```sh
+exec zsh
+```
 
-## Suggestions for a good README
+Until then none of this exists in the current session — `.zshrc` was written
+after it had already started.
 
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
+### What is left to do by hand
 
-## Name
-Choose a self-explaining name for your project.
+The repo describes the machine, but not the accounts. These will not show up on
+their own:
 
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
+- ssh keys and `~/.ssh/config` — the keys live in the 1Password agent
+  (`IdentityAgent`), and the same agent signs commits (`op-ssh-sign` in
+  `.gitconfig`)
+- logins: `gh auth login`, `glab auth login`, claude, codex
+- tokens: `~/.npmrc` (npmjs + npm.pkg.github.com), plus
+  `CODEX_GITHUB_PERSONAL_ACCESS_TOKEN` and `YANDEX_TRACKER_MCP_TOKEN` in
+  `~/.config/zsh/local.zsh` — the one shell file that is deliberately untracked,
+  sourced last by `rc.zsh`. This repo is public, so nothing secret can live in
+  it; `local.zsh` is where those exports go instead
+- `~/.kube`, `~/.docker` and the rest of the client state
+- the first launch of Docker Desktop and 1Password — they will ask for system
+  permissions
 
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
+To check that everything lined up: `mise bootstrap status` — every line there
+should read `installed`/`applied`. That covers the declarative parts only; the
+hand-made half of this list is checked by `mise doctor project`, which probes
+the logins, the 1Password ssh agent and the npm tokens and prints a hint for
+whatever is still missing.
 
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
+## Commands
 
-## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
+```sh
+make install                 # the only thing make is for: brew, then mise, then bootstrap
 
-## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
+mise bootstrap --yes         # apply the config
+mise bootstrap --update --yes  # git pull --ff-only this checkout, then apply
+mise bootstrap --dry-run     # see what would change
+mise bootstrap status        # state of every declarative part
+mise bootstrap --only tools  # apply just one part
+mise upgrade                 # update the [tools] half only
+mise run upgrade             # update everything: the tools and the brew side
+mise run clean               # drop caches, cargo targets and idle agent worktrees (also weekly via launchd)
+mise run lint                # repo linters from .mise.toml (run it inside this repo)
+mise tasks log lint          # saved output of the last lint run
+mise tasks history --summary # recent task results and typical durations for this project
+mise -C home/.config/nvim run lint        # just the neovim config: stylua
+mise doctor project          # check the logins, keys and tokens done by hand
+```
 
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
+The Makefile exists for exactly two things: installing Homebrew and installing
+mise with it — the only pieces that cannot install themselves. Everything else
+is a mise command.
 
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
+Task output uses the `prefix` style and is saved for `mise tasks log <task>`.
+Each task keeps its most recent output (up to 4 MiB, with secrets redacted by
+mise). Tasks that set `raw`, `interactive` or bypass piping with `interleave`
+do not save output. Task history is enabled by mise by default and keeps the
+last 20 runs per task for each project.
 
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
+`mise upgrade` is only half an update: it walks `[tools]` and stops there, and
+`[bootstrap.packages]` describes the machine at bootstrap time rather than
+tracking it afterwards. `mise run upgrade` is the one that updates both halves.
 
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
+For the brew half it calls `brew upgrade` rather than
+`mise bootstrap packages upgrade`. With `homebrew_metadata = true` in
+`[bootstrap.brew]`, mise hands every cask it installs over to Homebrew — it
+writes the `.metadata` and the install receipt brew expects — so brew upgrades
+all of them, and `mise bootstrap packages upgrade` declines each one as
+"installed and managed by Homebrew".
 
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
+CI ([`.github/workflows/main.yml`](.github/workflows/main.yml)) runs
+`mise bootstrap --dry-run` on `macos-latest` and then the very same
+`mise run lint`, so the lint is described in one place and not duplicated in the
+workflow. Neovim has its own tasks in [`home/.config/nvim/mise.toml`](home/.config/nvim/mise.toml), which the
+repo lint calls.
 
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
+## The shell
 
-## License
-For open source projects, say how it is licensed.
+`~/.zshrc` is generated and holds exactly one line — it sources
+[`rc.zsh`](home/.config/zsh/rc.zsh), where the whole config lives, ordering included.
+mise creates `.zshrc` itself when it is missing, so nothing has to put one on a
+fresh machine: zsh is already the macOS default.
 
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+There is no oh-my-zsh framework here, but its plugins are still used. `git`,
+`vi-mode` and `eza` are ordinary zsh scripts and get sourced straight out of the
+clone — the git aliases (`gst`, `gd`, `gpra`, ...) come from upstream and are not
+retyped here. What is skipped is everything around them: themes, `plugins=()`,
+`oh-my-zsh.sh`, the updater. That was most of the startup time and none of the
+value; the prompt is [starship](home/.config/starship.toml) instead, configured to look like
+the `robbyrussell` theme it replaced.
+
+The tradeoff is that `plugins/<name>/<name>.plugin.zsh` is an internal path
+rather than a promised interface, and `[bootstrap.repos]` tracks `master`. If an
+upstream change ever breaks a plugin, pin `ref` to a tag.
+
+Completions are generated, not tracked. Almost none of the tools in `[tools]`
+ship a completion file — each prints one from a subcommand, and the flag differs
+per tool. [mise-completions-sync](https://github.com/alltuner/mise-completions-sync)
+keeps the table of those flags for 130-odd tools, which is a table this repo then
+does not have to keep; it is declared in `[tools]` like everything else and
+called from two hooks in `mise.toml`. `postinstall` runs after every
+`mise install` or `mise upgrade` and regenerates only what changed;
+`[bootstrap.hooks.post-tools]` does the full pass on a fresh machine, at the
+first moment the tool itself exists, and installs mise's own `_mise` alongside.
+
+The four tools its registry does not know about — `yc`, `docker-cli`,
+`sentry-cli`, `taplo` — are in [`registry.toml`](home/Library/Application%20Support/mise-completions-sync/registry.toml),
+which is merged on top of the built-in one. Note that the override is read
+through the `dirs` crate, so on macOS it belongs in `~/Library/Application
+Support`, not the `~/.local/share` path the upstream README names.
+
+`rc.zsh` itself generates nothing at startup. It puts the two finished
+directories on `fpath` before `compinit`: the one misecompsync writes and
+`~/.local/share/zsh/site-functions`, where `mise completion zsh --install` puts
+`_mise`. They are kept apart so `misecompsync clean` cannot reach the latter.
+
+## What lives where
+
+| `mise.toml` section | What it describes |
+|---|---|
+| `[tools]` | Languages and CLI utilities. Backends: registry, `npm:`, `gem:`, `pipx:`, `github:`, `http:` |
+| `[bootstrap.packages]` | System packages and GUI apps. `brew:`/`brew-cask:` are installed by mise through Homebrew itself |
+| `[bootstrap.repos]` | The oh-my-zsh clone, for its plugin files |
+| `[dotfiles]` | Symlinks (`~/.config/nvim`, `~/.config/mise/config.toml`, `~/.gitconfig`, `~/.config/starship.toml`, `~/.config/zsh/rc.zsh`) and the single `source` line in `.zshrc` |
+| `[bootstrap.user]` | Login shell |
+| `[bootstrap.hooks.pre-packages]` | Installs Homebrew on macOS before the `brew:` packages |
+| `[doctor.checks.*]` | Probes for the accounts the repo cannot install — run by `mise doctor project` |
+| `[tasks.upgrade]` | Updates both halves of the machine — `mise upgrade` for `[tools]`, `brew upgrade` for everything Homebrew owns |
+| `[tasks.lint]` in `.mise.toml` | `actionlint`, the neovim lint, `taplo`, `typos` and `gitleaks` — the same task locally and in CI. Project-level on purpose: a task in this file would be global |
+| `[tasks.lint]` in `home/.config/nvim/mise.toml` | `stylua --check` over the lua config |
+
+`~/.config/mise` is a symlink to `home/.config/mise` (`--config-dir` above), so the tools are
+global and available from any directory. But `mise bootstrap` has to be run
+**from `~/dotfiles`**: the sources in `[dotfiles]` are relative, and mise
+resolves them against whichever config file it loaded through — from the home
+directory that is `~/.config/mise/`, and every source "disappears". Absolute
+paths do not help here: then CI breaks, where the repo does not live in
+`~/dotfiles`.
+
+To add a tool — a line in `[tools]`, then `mise install`.
+To add a system package — `mise bootstrap packages use brew:foo`.
+To pull a changed dotfile into the repo — `mise bootstrap dotfiles add ~/.foo`.
+To see what is actually installed right now — `mise ls`.
+
+The repository is public, so `dotfiles add` is the one place a secret could leak
+in here: the command copies the whole file. Look at what actually arrived before
+committing. Tokens and keys are not kept here and must not be — they belong in
+1Password. The only sensitive-looking thing in `.gitconfig` is `user.signingkey`,
+and that is the **public** half of an ssh key, exactly the one already sitting at
+<https://github.com/mokevnin.keys>.
+
+## VIM
+
+[LazyVim](https://www.lazyvim.org/), config in `home/.config/nvim/`.
