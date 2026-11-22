@@ -1,7 +1,40 @@
 {
-    "$schema": "https://opencode.ai/config.json",
-	"keybinds": {
-        "session.message.previous": "ctrl+up",
-        "session.message.next": "ctrl+down"
+  "$schema": "https://opencode.ai/config.json",
+  "keybinds": {
+    "session.message.previous": "ctrl+up",
+    "session.message.next": "ctrl+down"
+  },
+  "provider": {
+    "litellm": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "Corporate LiteLLM",
+      "options": {
+        "baseURL": "https://litellm.ai.netcracker.cloud/v1",
+        "apiKey": "{env:LITELLM_API_KEY}"
+      },
+      "models": {
+        "corp-code-fast": {
+          "name": "Corporate Code Fast"
+        },
+        "corp-chat-max": {
+          "name": "Corporate Chat Max"
+        },
+        "haiku": {
+          "name": "Claude Haiku"
+        },
+        "sonnet": {
+          "name": "Claude Sonnet"
+        },
+        "opus": {
+          "name": "Claude Opus"
+        },
+        "gpt-5": {
+          "name": "GPT-5"
+        },
+        "gpt-5.5": {
+          "name": "GPT-5.5"
+        }
+      }
     }
+  }
 }

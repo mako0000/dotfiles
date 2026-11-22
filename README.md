@@ -1,234 +1,217 @@
 # dotfiles
 
-The whole machine is described declaratively in a single file — [`mise.toml`](mise.toml), a symlink to [`home/.config/mise/config.toml`](home/.config/mise/config.toml). Everything that lands in `$HOME` lives under `home/` at the path it has there; the repo root holds only what belongs to the repo itself.
-macOS only.
-Requires mise 2026.11.4 or newer; CI uses 2026.11.4 explicitly.
-It is applied by [`mise bootstrap`](https://mise.jdx.dev/bootstrap.html): system
-packages, git repos, dotfile symlinks, login shell and tools.
+One declarative description of the machine, applied by
+[`mise bootstrap`](https://mise.jdx.dev/bootstrap.html): system packages,
+dotfile symlinks, services, login shell and tools.
 
-## A new mac, from scratch
+| File | Role |
+|---|---|
+| [`mise.toml`](mise.toml) → [`home/.config/mise/config.toml`](home/.config/mise/config.toml) | the cross-platform half: tools, env, packages, dotfiles |
+| [`config.linux.toml`](home/.config/mise/config.linux.toml) | the Linux-only half: 1Password apt source, the `op-ssh-agent` systemd unit, script and directories. mise loads it only on Linux |
+| [`miserc.toml`](home/.config/mise/miserc.toml) | `auto_env = true` — the switch that activates `config.<os>.toml` by platform. It must live here, not under `[settings]`: these settings are read *before* any config file |
+| `home/` | everything that lands in `$HOME`, at the path it has there |
+| [`systemd/`](systemd/) | the op-ssh-agent unit and its script, deployed by `config.linux.toml` |
+| [`.mise/tasks/`](.mise/tasks/) | project tasks; today just `set-op-service-account-token` |
 
-Five steps. You will be asked for a password twice — that is normal, it is
-spelled out below where.
+Requires mise 2026.11.4 or newer.
 
-### 1. Xcode Command Line Tools
+## Setup
 
-On a clean macOS `git` and `make` are stubs, so the very first command pops up
-the GUI installer. Better to launch it up front and wait:
+The same three steps on every machine, after a clone:
+
+```sh
+make install                                                # 1. the whole machine
+mise run set-op-service-account-token <token>               # 2. the 1Password token
+# 3. close the terminal, open a new one
+```
+
+Step 2 is the only per-machine secret (see *Secrets* below), and step 3 is not
+ritual: the `opencode` alias and `SSH_AUTH_SOCK` are read when the shell
+starts, so a tab opened before the install cannot know about them.
+
+### 0. Prerequisites, per OS
+
+**Linux (WSL Ubuntu).** Nothing beyond `git`, `curl` and `make` — Ubuntu's
+WSL image has all three; otherwise `sudo apt install git curl make`. On the
+first WSL boot answer the useradd prompts before starting.
+
+**macOS.** Xcode Command Line Tools first — on a clean mac `git` and `curl`
+are stubs whose first call pops up the GUI installer, so launch it explicitly
+and wait:
 
 ```sh
 xcode-select --install
 ```
 
-### 2. Get a GitHub token
+Homebrew and mise then install themselves via `make install` (the Makefile
+installs brew, then mise through brew; on Linux it uses the official mise
+install script).
 
-`[tools]` is almost entirely on `latest`, so mise goes to `api.github.com` for
-versions, where anonymous access gets 60 requests per hour — not enough for a
-toolset this size. Normally the token comes from `gh`
-(`github.credential_command` in `[settings]`), but on a fresh machine `gh` is not
-authenticated yet, so for the first run the PAT has to be pulled out of 1Password
-by hand (from a phone or the web). Without a token bootstrap does not fail, but it drowns in `429`s and
-retries.
+**GitHub token (both OSes, recommended).** `[tools]` is almost entirely on
+`latest`, so mise hits `api.github.com` for version lists, where anonymous
+access gets 60 requests per hour. Normally the token comes from an
+authenticated `gh` (`github.credential_command` in `[settings]`); on a fresh
+machine export `GITHUB_TOKEN` yourself before step 1. Without it bootstrap
+does not fail, it just drowns in `429`s and retries.
 
-### 3. Clone over https
+### 1. Clone over https
 
-There are no ssh keys on a new machine yet, so not `git@`:
+There are no ssh keys on a fresh machine yet, so not `git@`:
 
 ```sh
-git clone https://github.com/mokevnin/dotfiles.git ~/dotfiles
+git clone https://git.netcracker.com/mako0216/dotfiles.git ~/dotfiles
 cd ~/dotfiles
 ```
 
-Later, once the keys are in place: `git remote set-url origin git@github.com:mokevnin/dotfiles.git`.
+(The GitHub mirror <https://github.com/mako0000/dotfiles.git> is a plain
+mirror; if it is in sync it clones anonymously. Later, once the keys work:
+`git remote set-url origin git@git.netcracker.com:mako0216/dotfiles.git`.)
 
-### 4. Run it
+### 2. `make install`
+
+Run it **from `~/dotfiles`** — the `[dotfiles]` sources are relative and mise
+resolves them against whichever config file it loaded through; see *What
+lives where*. What happens, in order:
+
+| | Linux | macOS |
+|---|---|---|
+| Makefile | mise via the install script | Homebrew (**asks for a password**), then `brew install mise` |
+| `[bootstrap.packages]` | `apt:` entries install — zsh, `1password-cli` (its apt source is declared in `config.linux.toml`), `openssh-client`. `brew:` entries there are skipped, not failed | the reverse: `brew:` entries install, every `apt:` row is reported `skipped` |
+| `config.linux.toml` | loaded: apt source, `~/.config/systemd/user`, the op-ssh-agent unit + script, the service enabled and started | not read at all |
+| `[bootstrap.repos]` | oh-my-zsh clone — only its plugin files are used | same |
+| `[dotfiles]` | symlinks `~/.config/mise/*`, `~/.config/zsh/rc.zsh` (+ the one `source` line in `.zshrc`), `~/.gitconfig`, `~/.config/opencode/opencode.jsonc`, `~/.local/bin/opencode`, … | same |
+| `[bootstrap.user]` | login shell set to zsh | same |
+| `mise install` | the whole toolset — the longest part | same |
+
+A single command, if mise is already on the machine:
 
 ```sh
-export GITHUB_TOKEN=…   # from step 2
-make install
+mise bootstrap --from https://git.netcracker.com/mako0216/dotfiles.git \
+  --from-dir ~/dotfiles --config-dir home/.config/mise --yes
 ```
 
-`make install` = install Homebrew, install mise with it, and run `mise bootstrap
---yes`. Nothing has to be on the machine beforehand. Run it **from
-`~/dotfiles`** — why, is explained below in "What lives where". The `--yes` flag
-is also what keeps mise from asking whether you trust the config.
+### 3. The service account token
 
-What happens, in order:
+```sh
+mise run set-op-service-account-token <token>
+# then: fc -R -1   — drops the line from zsh history
+```
 
-| | |
+The task verifies the token against the `work` vault and only then writes it
+to `~/.config/op/ssh-agent.env` (0600). This file is deliberately **not in the
+repo** — it is the one thing every machine gets by hand. Nothing has to be
+restarted: `op-ssh-agent` retries every 3 seconds (`StartLimitIntervalSec=0`),
+so the agent comes up on its own the moment the file appears. Until it does,
+the unit sits in `activating` and its journal names this exact command:
+
+```sh
+systemctl --user is-active op-ssh-agent    # → active
+ssh-add -l                                 # → your work key
+```
+
+### 4. A new terminal
+
+Close the tab and open a new one (or `exec zsh -l`). If the install was run
+from bash — a fresh Ubuntu's default — that shell never reads `rc.zsh` at
+all; any zsh from now on gets everything.
+
+Check-up afterwards: `mise bootstrap status` — every declarative line should
+read `installed`/`applied`.
+
+## Secrets — one 1Password service account
+
+Everything sensitive comes from the **`work` vault** through the `op` CLI with
+a **dedicated service account token**, never a personal `op` session (a
+personal session needs interactive 2FA, which no service or wrapper can
+answer). `OP_SERVICE_ACCOUNT_TOKEN` in the environment beats any session, and
+the machine stays `op signout`ed.
+
+| Secret | How it arrives |
 |---|---|
-| `brew` target | installs Homebrew if it is missing — **asks for a password** |
-| `mise` target | `brew install mise` |
-| `pre-packages` hook | the same Homebrew installer, for the case where bootstrap is run without the Makefile. Here brew already exists, so it does nothing |
-| `[bootstrap.packages]` | brew formulae and casks, GUI apps included. `pkg` casks (`docker-desktop`, `zoom`, `nordvpn`, `session-manager-plugin`) go through `installer(8)` and **ask for a password** |
-| `[bootstrap.directories]` | creates `~/Downloads/Screenshots`, the folder the screenshot preference below points at. macOS does not create it, and a screenshot taken into a missing folder goes nowhere |
-| `[bootstrap.repos]` | clones oh-my-zsh — only its plugin files are used |
-| `[dotfiles]` | symlinks `~/.config/nvim`, `~/.config/mise/config.toml`, `~/.gitconfig`, `~/.config/starship.toml`, `~/.config/zsh/rc.zsh`, and writes the one line of `.zshrc` that sources the last of them |
-| `[bootstrap.user]` | login shell set to `/bin/zsh`. macOS has shipped zsh as the default since Catalina, so on a stock mac this is already true and nothing happens — the line is here to state it, not to change it |
-| `[bootstrap.macos]` | the preferences that were changed on this machine by hand: Dock on the left and hidden, tap to click, every text substitution off, screenshots into `~/Downloads/Screenshots`. Only these — anything still at the macOS default is deliberately not declared. Neither Dock nor Finder is restarted, so `killall Dock` afterwards |
-| `mise install` | the whole toolset, `yc` included. The longest part |
+| SSH key `gitlab-work-ssh-key` | **Linux:** the `op-ssh-agent` systemd user service — a real ssh-agent on the conventional socket `~/.1password/agent.sock`, fed by `op` with the token. **macOS:** nothing to install — the 1Password desktop app serves the same socket itself; it does not even need `op`. `SSH_AUTH_SOCK` is exported by `rc.zsh` on both |
+| LiteLLM API key (`op://work/LiteLLM/credential`) | [`home/.local/bin/opencode`](home/.local/bin/opencode) — a wrapper that reads the key with the token and execs the mise shim with `--standalone`. `rc.zsh` aliases `opencode` to it (an alias, not PATH shadowing: `mise activate` fronts the real tool paths) |
 
-If mise is already on the machine, steps 3–4 collapse into a single command:
+The token itself lives only in `~/.config/op/ssh-agent.env`. Rotate it in
+1Password, then re-run the step-3 task on each machine.
 
-```sh
-mise bootstrap --from https://github.com/mokevnin/dotfiles.git --from-dir ~/dotfiles --config-dir home/.config/mise --yes
-```
+`fnox` and its `op` provider are no longer part of any flow: the provider
+authenticates through a personal session, which no longer exists, so
+`fnox exec -- opencode` asks for `op signin` — use plain `opencode` instead.
 
-### 5. A new shell
+On Linux the `op` CLI comes from `apt:1password-cli`. On macOS install the
+1Password app plus `brew install 1password-cli` (the `brew-cask:` line in
+`[bootstrap.packages]` is commented until the Mac is the machine in use).
 
-```sh
-exec zsh
-```
+## What is left to do by hand
 
-Until then none of this exists in the current session — `.zshrc` was written
-after it had already started.
+The repo describes the machine, not the accounts:
 
-### What is left to do by hand
-
-The repo describes the machine, but not the accounts. These will not show up on
-their own:
-
-- ssh keys and `~/.ssh/config` — the keys live in the 1Password agent
-  (`IdentityAgent`), and the same agent signs commits (`op-ssh-sign` in
-  `.gitconfig`)
 - logins: `gh auth login`, `glab auth login`, claude, codex
-- tokens: `~/.npmrc` (npmjs + npm.pkg.github.com), plus
-  `CODEX_GITHUB_PERSONAL_ACCESS_TOKEN` and `YANDEX_TRACKER_MCP_TOKEN` in
-  `~/.config/zsh/local.zsh` — the one shell file that is deliberately untracked,
-  sourced last by `rc.zsh`. This repo is public, so nothing secret can live in
-  it; `local.zsh` is where those exports go instead
+- `~/.config/zsh/local.zsh` — the one shell file deliberately untracked,
+  sourced last by `rc.zsh`; it holds exports like
+  `CODEX_GITHUB_PERSONAL_ACCESS_TOKEN` and `YANDEX_TRACKER_MCP_TOKEN`. This
+  repo is public, so nothing secret can live in it
 - `~/.kube`, `~/.docker` and the rest of the client state
-- the first launch of Docker Desktop and 1Password — they will ask for system
-  permissions
-
-To check that everything lined up: `mise bootstrap status` — every line there
-should read `installed`/`applied`. That covers the declarative parts only; the
-hand-made half of this list is checked by `mise doctor project`, which probes
-the logins, the 1Password ssh agent and the npm tokens and prints a hint for
-whatever is still missing.
+- first launch of Docker and 1Password — they ask for permissions
 
 ## Commands
 
 ```sh
-make install                 # the only thing make is for: brew, then mise, then bootstrap
-
-mise bootstrap --yes         # apply the config
-mise bootstrap --update --yes  # git pull --ff-only this checkout, then apply
-mise bootstrap --dry-run     # see what would change
-mise bootstrap status        # state of every declarative part
-mise bootstrap --only tools  # apply just one part
-mise upgrade                 # update the [tools] half only
-mise run upgrade             # update everything: the tools and the brew side
-mise run clean               # drop caches, cargo targets and idle agent worktrees (also weekly via launchd)
-mise run lint                # repo linters from .mise.toml (run it inside this repo)
-mise tasks log lint          # saved output of the last lint run
-mise tasks history --summary # recent task results and typical durations for this project
-mise -C home/.config/nvim run lint        # just the neovim config: stylua
-mise doctor project          # check the logins, keys and tokens done by hand
+make install                                   # mise (and brew on macOS), then bootstrap
+mise bootstrap --yes                           # apply the config
+mise bootstrap --dry-run                       # see what would change
+mise bootstrap plan                            # what apply would do, by part
+mise bootstrap status                          # state of every declarative part
+mise bootstrap --only tools                    # apply just one part
+mise upgrade                                   # update the [tools] half
+mise run set-op-service-account-token <token>  # step 2 of the setup
+mise tasks log <task>                          # saved output of the last run
 ```
 
-The Makefile exists for exactly two things: installing Homebrew and installing
-mise with it — the only pieces that cannot install themselves. Everything else
-is a mise command.
-
-Task output uses the `prefix` style and is saved for `mise tasks log <task>`.
-Each task keeps its most recent output (up to 4 MiB, with secrets redacted by
-mise). Tasks that set `raw`, `interactive` or bypass piping with `interleave`
-do not save output. Task history is enabled by mise by default and keeps the
-last 20 runs per task for each project.
-
-`mise upgrade` is only half an update: it walks `[tools]` and stops there, and
-`[bootstrap.packages]` describes the machine at bootstrap time rather than
-tracking it afterwards. `mise run upgrade` is the one that updates both halves.
-
-For the brew half it calls `brew upgrade` rather than
-`mise bootstrap packages upgrade`. With `homebrew_metadata = true` in
-`[bootstrap.brew]`, mise hands every cask it installs over to Homebrew — it
-writes the `.metadata` and the install receipt brew expects — so brew upgrades
-all of them, and `mise bootstrap packages upgrade` declines each one as
-"installed and managed by Homebrew".
-
-CI ([`.github/workflows/main.yml`](.github/workflows/main.yml)) runs
-`mise bootstrap --dry-run` on `macos-latest` and then the very same
-`mise run lint`, so the lint is described in one place and not duplicated in the
-workflow. Neovim has its own tasks in [`home/.config/nvim/mise.toml`](home/.config/nvim/mise.toml), which the
-repo lint calls.
+To add a tool — a line in `[tools]`, then `mise install`. To add a system
+package — `mise bootstrap packages use apt:foo` (or `brew:`). To pull a
+changed dotfile into the repo — `mise bootstrap dotfiles add ~/.foo`, and
+look at what arrived before committing: the command copies the whole file and
+this repo is public. Nothing secret belongs in it — that is what 1Password is
+for.
 
 ## The shell
 
 `~/.zshrc` is generated and holds exactly one line — it sources
-[`rc.zsh`](home/.config/zsh/rc.zsh), where the whole config lives, ordering included.
-mise creates `.zshrc` itself when it is missing, so nothing has to put one on a
-fresh machine: zsh is already the macOS default.
+[`rc.zsh`](home/.config/zsh/rc.zsh), where the whole config lives, `mise
+activate` included. Two things it exports matter for the above:
+`SSH_AUTH_SOCK` (the 1Password agent socket) and the `opencode` alias for the
+wrapper. Both are read at shell start, hence setup step 3.
 
-There is no oh-my-zsh framework here, but its plugins are still used. `git`,
-`vi-mode` and `eza` are ordinary zsh scripts and get sourced straight out of the
-clone — the git aliases (`gst`, `gd`, `gpra`, ...) come from upstream and are not
-retyped here. What is skipped is everything around them: themes, `plugins=()`,
-`oh-my-zsh.sh`, the updater. That was most of the startup time and none of the
-value; the prompt is [starship](home/.config/starship.toml) instead, configured to look like
-the `robbyrussell` theme it replaced.
-
-The tradeoff is that `plugins/<name>/<name>.plugin.zsh` is an internal path
-rather than a promised interface, and `[bootstrap.repos]` tracks `master`. If an
-upstream change ever breaks a plugin, pin `ref` to a tag.
-
-Completions are generated, not tracked. Almost none of the tools in `[tools]`
-ship a completion file — each prints one from a subcommand, and the flag differs
-per tool. [mise-completions-sync](https://github.com/alltuner/mise-completions-sync)
-keeps the table of those flags for 130-odd tools, which is a table this repo then
-does not have to keep; it is declared in `[tools]` like everything else and
-called from two hooks in `mise.toml`. `postinstall` runs after every
-`mise install` or `mise upgrade` and regenerates only what changed;
-`[bootstrap.hooks.post-tools]` does the full pass on a fresh machine, at the
-first moment the tool itself exists, and installs mise's own `_mise` alongside.
-
-The four tools its registry does not know about — `yc`, `docker-cli`,
-`sentry-cli`, `taplo` — are in [`registry.toml`](home/Library/Application%20Support/mise-completions-sync/registry.toml),
-which is merged on top of the built-in one. Note that the override is read
-through the `dirs` crate, so on macOS it belongs in `~/Library/Application
-Support`, not the `~/.local/share` path the upstream README names.
-
-`rc.zsh` itself generates nothing at startup. It puts the two finished
-directories on `fpath` before `compinit`: the one misecompsync writes and
-`~/.local/share/zsh/site-functions`, where `mise completion zsh --install` puts
-`_mise`. They are kept apart so `misecompsync clean` cannot reach the latter.
+There is no oh-my-zsh framework here, but its plugins are still used: `git`,
+`vi-mode` and `eza` are ordinary zsh scripts sourced straight out of the clone
+(`[bootstrap.repos]`); what is skipped is themes, `plugins=()` and the
+updater. The prompt is [starship](home/.config/starship.toml), configured to
+look like the `robbyrussell` theme it replaced.
 
 ## What lives where
 
-| `mise.toml` section | What it describes |
+`~/.config/mise` is a directory of symlinks into `home/.config/mise`
+(`--config-dir`), so the tools are global from any directory. But `mise
+bootstrap` has to run **from `~/dotfiles`**: the `[dotfiles]` sources are
+relative, and from elsewhere mise resolves them against the wrong root and
+every source "disappears". Absolute paths do not help either — CI does not
+live in `~/dotfiles`.
+
+The repo-root `mise.toml`, `mise.linux.toml` and `.miserc.toml` symlinks exist
+so a run from `~/dotfiles` finds all three pieces of the config on its very
+first bootstrap, before `~/.config/mise` exists.
+
+| Section | What it describes |
 |---|---|
-| `[tools]` | Languages and CLI utilities. Backends: registry, `npm:`, `gem:`, `pipx:`, `github:`, `http:` |
-| `[bootstrap.packages]` | System packages and GUI apps. `brew:`/`brew-cask:` are installed by mise through Homebrew itself |
-| `[bootstrap.repos]` | The oh-my-zsh clone, for its plugin files |
-| `[dotfiles]` | Symlinks (`~/.config/nvim`, `~/.config/mise/config.toml`, `~/.gitconfig`, `~/.config/starship.toml`, `~/.config/zsh/rc.zsh`) and the single `source` line in `.zshrc` |
-| `[bootstrap.user]` | Login shell |
-| `[bootstrap.hooks.pre-packages]` | Installs Homebrew on macOS before the `brew:` packages |
-| `[doctor.checks.*]` | Probes for the accounts the repo cannot install — run by `mise doctor project` |
-| `[tasks.upgrade]` | Updates both halves of the machine — `mise upgrade` for `[tools]`, `brew upgrade` for everything Homebrew owns |
-| `[tasks.lint]` in `.mise.toml` | `actionlint`, the neovim lint, `taplo`, `typos` and `gitleaks` — the same task locally and in CI. Project-level on purpose: a task in this file would be global |
-| `[tasks.lint]` in `home/.config/nvim/mise.toml` | `stylua --check` over the lua config |
+| `[tools]` | Languages and CLI utilities: registry, `npm:`, `pipx:`, `github:`, `http:` backends |
+| `[env]` | `SSH_AUTH_SOCK`; the corporate CA paths, `os = "linux"` guarded (they are `/mnt/c` mounts) |
+| `[bootstrap.packages]` | System packages, keyed by manager — a manager absent on the host is skipped, which is what lets one file serve both OSes |
+| `[dotfiles]` | The symlink list into `home/`, plus the one `.zshrc` line |
+| `[bootstrap.services.mise-tool-update]` | builtin hourly tool check |
+| `config.linux.toml` | everything Linux-only: the 1password apt source, the systemd directories/files and the `op-ssh-agent` service |
 
-`~/.config/mise` is a symlink to `home/.config/mise` (`--config-dir` above), so the tools are
-global and available from any directory. But `mise bootstrap` has to be run
-**from `~/dotfiles`**: the sources in `[dotfiles]` are relative, and mise
-resolves them against whichever config file it loaded through — from the home
-directory that is `~/.config/mise/`, and every source "disappears". Absolute
-paths do not help here: then CI breaks, where the repo does not live in
-`~/dotfiles`.
+## Neovim
 
-To add a tool — a line in `[tools]`, then `mise install`.
-To add a system package — `mise bootstrap packages use brew:foo`.
-To pull a changed dotfile into the repo — `mise bootstrap dotfiles add ~/.foo`.
-To see what is actually installed right now — `mise ls`.
-
-The repository is public, so `dotfiles add` is the one place a secret could leak
-in here: the command copies the whole file. Look at what actually arrived before
-committing. Tokens and keys are not kept here and must not be — they belong in
-1Password. The only sensitive-looking thing in `.gitconfig` is `user.signingkey`,
-and that is the **public** half of an ssh key, exactly the one already sitting at
-<https://github.com/mokevnin.keys>.
-
-## VIM
-
-[LazyVim](https://www.lazyvim.org/), config in `home/.config/nvim/`.
+The LazyVim config under `home/.config/nvim/` is kept in the repo but not
+currently linked — `~/.vimrc` is the tracked file today.

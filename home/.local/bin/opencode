@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Replaces `fnox exec -- opencode --standalone`: LiteLLM's key was the only
+# reason fnox had to be in front of opencode. This file shadows the mise shim
+# — rc.zsh puts ~/.local/bin first in PATH — so a plain `opencode` works:
+# authenticate to 1Password with the service account token from
+# ssh-agent.env, the same credential that feeds the SSH agent, read the key
+# from the work vault, and exec the real opencode with the --standalone that
+# used to be typed by hand. The key never touches disk, and set -e means a
+# failed op read stops here instead of launching opencode without a key.
+# exec keeps the process tree one thick: signals, stdin and the TUI are
+# opencode's own.
+set -euo pipefail
+
+token_file="$HOME/.config/op/ssh-agent.env"
+[ -r "$token_file" ] || {
+  echo "opencode: $token_file missing — mise run set-op-service-account-token <token>" >&2
+  exit 1
+}
+
+token="$(sed -n 's/^OP_SERVICE_ACCOUNT_TOKEN=//p' "$token_file" | tail -1)"
+export LITELLM_API_KEY="$(OP_SERVICE_ACCOUNT_TOKEN="$token" op read "op://work/LiteLLM/credential")"
+
+exec "$HOME/.local/share/mise/shims/opencode" --standalone "$@"

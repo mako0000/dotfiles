@@ -1,0 +1,5 @@
+# Settings that decide which config files mise reads — mise reads this file
+# before config.toml, which is exactly why auto_env has no effect under
+# [settings] there and must live here. With it on, mise loads config.linux.toml
+# on Linux machines (a Mac: config.macos.toml), no -E flag anywhere in sight.
+auto_env = true

@@ -1,0 +1,19 @@
+[Unit]
+Description=SSH agent fed by the 1Password CLI (service account)
+# Keep retrying while the token file is absent instead of giving up into a
+# failed state: setup step 2 is just writing that file, and the agent comes
+# up on the next retry without anyone restarting anything.
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+# Optional: without it the script still starts and fails into the journal with
+# a pointer at the missing file, so a fresh machine's bootstrap is not blocked
+# on the manual account step.
+EnvironmentFile=-%h/.config/op/ssh-agent.env
+ExecStart=%h/.local/lib/op-ssh-agent.sh
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=default.target

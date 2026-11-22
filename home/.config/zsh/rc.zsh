@@ -9,6 +9,18 @@
 # the shims are never reached.
 export PATH="$HOME/.local/bin:$PATH:$HOME/.local/share/mise/shims"
 
+# The op-ssh-agent user service serves the 1Password key to a real ssh-agent
+# on the conventional 1Password socket path (the macOS 1Password app uses the
+# same one); git and ssh find the agent through this. mise's [env] carries the
+# same value for mise-managed processes; this is the interactive-shell half.
+export SSH_AUTH_SOCK="$HOME/.1password/agent.sock"
+
+# `opencode` gets LiteLLM's key from 1Password — the wrapper itself tells the
+# story. It needs the alias because `mise activate` fronts the running tools'
+# real paths, ahead of ~/.local/bin; an alias beats the PATH search and stays
+# interactive-shell-only.
+alias opencode="$HOME/.local/bin/opencode"
+
 # Homebrew's prefix, where the brew formulae live. Deliberately before
 # `mise activate`: brew shellenv prepends its own bin, and the mise paths have
 # to end up in front of it, or a brew-installed node would shadow the version
@@ -18,7 +30,7 @@ export PATH="$HOME/.local/bin:$PATH:$HOME/.local/share/mise/shims"
 eval "$(mise activate zsh)"
 
 export ZSH="$HOME/.oh-my-zsh"
-ZSH_THEME="robbyrussell"
+ZSH_THEME="cloud"
 plugins=(git z)
 source $ZSH/oh-my-zsh.sh
 
