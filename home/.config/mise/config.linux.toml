@@ -1,0 +1,51 @@
+# The Linux-only half of the machine. `auto_env = true` in miserc.toml makes
+# mise load exactly this file on Linux and ignore it everywhere else (a Mac
+# would read config.macos.toml instead — and needs none of this: the 1Password
+# app there serves the same ~/.1password/agent.sock by itself). Repo-root
+# mise.linux.toml symlinks here so a fresh machine run from ~/dotfiles gets
+# these declarations on its very first bootstrap, before ~/.config/mise exists.
+#
+# What belongs here is anything Linux-only in mise's own terms: apt territory
+# and systemd. This is not cosmetics — an "existing user unit" entry like
+# op-ssh-agent is documented Linux-only, and on a machine without a systemd
+# user manager apply does not skip it, it fails.
+
+# 1Password ships through its own APT repository, so it needs the source and
+# signing key before apt:1password-cli can install.
+[bootstrap.apt.sources."1password"]
+uris = "https://downloads.1password.com/linux/debian/amd64"
+suites = "stable"
+components = "main"
+architectures = "amd64"
+key = "https://downloads.1password.com/linux/keys/1password.asc"
+fingerprint = "3FEF9748469ADBE15DA7CA80AC2D62742012EA22"
+
+# The SSH agent: a real ssh-agent on the conventional 1Password socket, keys
+# read by the op CLI as a dedicated service account instead of a personal
+# session — a session needs interactive 2FA, which a systemd service cannot
+# answer. Declaring the directory, not just the unit, is what makes a fresh
+# machine work: nothing else creates ~/.config/systemd/user before the system
+# files step, and managed files refuse to make their own parents.
+#
+# The account side is one manual step,
+# `mise run set-op-service-account-token <token>`: it verifies the work-vault
+# service account token with 1Password and, only if it is accepted, writes it
+# to ~/.config/op/ssh-agent.env (0600). The unit retries every 3 seconds
+# (StartLimitIntervalSec=0), so the agent comes up as soon as the file exists
+# — fresh machine is `make install`, then the token, nothing else. Until the
+# file exists the unit fails in the journal with a pointer at it.
+
+[bootstrap.directories."~/.config/systemd/user"]
+[bootstrap.directories."~/.local/lib"]
+
+[bootstrap.files."~/.config/systemd/user/op-ssh-agent.service"]
+source = "~/dotfiles/systemd/op-ssh-agent.service"
+
+[bootstrap.files."~/.local/lib/op-ssh-agent.sh"]
+source = "~/dotfiles/systemd/op-ssh-agent.sh"
+mode = "0755"
+
+[bootstrap.services.op-ssh-agent]
+scope = "user"
+state = "running"
+enabled = true

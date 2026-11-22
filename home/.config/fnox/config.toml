@@ -1,0 +1,7 @@
+[providers.op]
+type = "1password"
+vault = "work"
+
+[secrets.LITELLM_API_KEY]
+provider = "op"
+value = "LiteLLM/credential"

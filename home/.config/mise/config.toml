@@ -1,6 +1,10 @@
-# The only config of the machine, WSL in Windows only. Lives in home/ at the path it has
-# under $HOME; `mise bootstrap --config-dir` links ~/.config/mise to this
-# directory, so the tools and the bootstrap description are available globally.
+# The machine's config, WSL in Windows is the machine it describes today. The
+# Linux-only declarations — apt and systemd — live in config.linux.toml beside
+# it, which mise loads only on Linux (auto_env below); anything macOS would
+# need would sit in config.macos.toml, which so far nothing does. This file
+# lives in home/ at the path it has under $HOME; `mise bootstrap --config-dir`
+# links ~/.config/mise to this directory, so the tools and the bootstrap
+# description are available globally.
 # mise.toml at the repo root is a symlink back here, for CI: there the repo is
 # a plain project and mise finds its config through that file.
 #
@@ -41,14 +45,24 @@ minimum_release_age_excludes = ["claude-code", "codex", "http:yc"]
 # and every install failed until then. Fetching the registry instead costs one
 # request per unresolved tool and keeps upstream fixes arriving on their own.
 aqua.baked_registry = false
-dotfiles.root = "~/dev-tools/dotfiles/home"
+dotfiles.root = "~/dotfiles/home"
 dotfiles.default_mode = "symlink"
+# NB: auto_env is NOT set here — settings that gate config-file discovery are
+# read before any mise.toml, so it lives in miserc.toml instead.
 # For `mise daemons`: projects are moving their dev services off
 # process-compose onto [daemons], which is still experimental.
 experimental = true
 
 #[settings.ruby]
 #compile = false
+
+[env]
+SSH_AUTH_SOCK = "{{env.HOME}}/.1password/agent.sock"
+# The corporate root CA, mounted into WSL from Windows. A /mnt/c path exists
+# on no other platform, so the pair is declared Linux-only — a Mac would get
+# curl pointing at a file that is not there.
+CURL_CA_BUNDLE = { value = "/mnt/c/certs/root-nc-ca.crt", os = "linux" }
+NODE_EXTRA_CA_CERTS = { value = "/mnt/c/certs/root-nc-ca.crt", os = "linux" }
 
 [tools]
 # languages / runtimes
@@ -76,6 +90,8 @@ pnpm = "latest"
 # waiting for the next manual `mise run upgrade` means running a stale one.
 claude-code = { version = "latest", auto_update = true }
 codex = { version = "latest", auto_update = true }
+"npm:@openchamber/web" = { version = "latest", auto_update = true }
+
 #copilot-cli = "latest"
 #delta = "latest"
 #devcontainer-cli = "latest"    # the `devcontainer` binary devcontainers.nvim drives
@@ -86,6 +102,7 @@ codex = { version = "latest", auto_update = true }
 #dust = "latest"                # replaces du
 #eza = "latest"                 # replaces ls
 fd = "latest"
+fnox = "latest"                 # reads secrets from secret providers such as op and pass directly to app which needs it
 #fzf = "latest"                 # ctrl-r history search, ctrl-t file picker, alt-c cd
 #gdu = "latest"                 # replaces ncdu
 gh = "latest"
@@ -190,16 +207,9 @@ uv = "latest"
 # brew upgrade and brew doctor recognise them (needs mise 2026.10.20+).
 #homebrew_metadata = true
 
-# 1. Add the 1Password APT repository sources and signing keys
-[bootstrap.apt.sources."1password"]
-uris = "https://downloads.1password.com/linux/debian/amd64"
-suites = "stable"
-components = "main"
-architectures = "amd64"
-key = "https://downloads.1password.com/linux/keys/1password.asc"
-fingerprint = "3FEF9748469ADBE15DA7CA80AC2D62742012EA22"
-
 # System packages. brew:/brew-cask: are installed by mise, but through Homebrew itself.
+# An entry whose manager is absent on the host is skipped, not failed — so the
+# apt: set below costs a macOS machine nothing.
 [bootstrap.packages]
 # mise's own build has self-update disabled ("update mise the same way you
 # installed it"), and that way is brew — so brew is what moves it.
@@ -212,7 +222,7 @@ fingerprint = "3FEF9748469ADBE15DA7CA80AC2D62742012EA22"
 #"brew-cask:docker-desktop" = "latest"     # docker-cli is useless without a daemon
 "apt:zsh" = "latest"
 "apt:1password-cli" = "latest"             # op-ssh-sign signs the commits
-"apt:socat" = "latest"                     # SOcket CAT - is a command-line utility that connects two bidirectional data streams. Needed to pipe 1password sreams to stream ssh keys.
+"apt:openssh-client" = "latest"            # ssh-agent + ssh-add, what op-ssh-agent serves through
 #"brew-cask:google-chrome" = "latest"
 #"brew-cask:visual-studio-code" = "latest"
 #"brew-cask:slack" = "latest"
@@ -238,8 +248,17 @@ fingerprint = "3FEF9748469ADBE15DA7CA80AC2D62742012EA22"
 
 [dotfiles]
 #"~/.config/nvim" = "~/dotfiles/home/.config/nvim"
+"~/.vimrc" = {} 
 "~/.gitconfig" = {}
 "~/.config/opencode/opencode.jsonc" = {}
+# Shadows the mise shim (rc.zsh puts ~/.local/bin first in PATH): pulls the
+# LiteLLM key from 1Password with the service account token, so a plain
+# `opencode` replaces `fnox exec -- opencode --standalone`. See the file itself.
+"~/.local/bin/opencode" = {}
+"~/.config/mise/config.toml" = {}
+"~/.config/mise/config.linux.toml" = {}
+"~/.config/mise/miserc.toml" = {}
+"~/.config/fnox/config.toml" = {}
 # The whole shell config, ordering included, is one tracked file. ~/.zshrc is
 # reduced to the single line that sources it — mise creates the file if it does
 # not exist, so nothing else has to put a .zshrc on a fresh machine. `mise
@@ -256,6 +275,11 @@ fingerprint = "3FEF9748469ADBE15DA7CA80AC2D62742012EA22"
 # LaunchAgent checks them hourly, so a launch never waits for a download.
 [bootstrap.services.mise-tool-update]
 builtin = "tool-update"
+
+# ~/.local/bin holds the opencode wrapper ([dotfiles] below). The mise
+# installer usually creates it first, but a managed file cannot land in a
+# directory that does not exist yet, so the declaration stays.
+[bootstrap.directories."~/.local/bin"]
 
 # `mise run clean` once a week, Sunday night: the target dirs, agent worktrees
 # and build caches it drops grow by tens of gigabytes a week, faster than anyone
