@@ -7,7 +7,7 @@ dotfile symlinks, services, login shell and tools.
 | File | Role |
 |---|---|
 | [`mise.toml`](mise.toml) → [`home/.config/mise/config.toml`](home/.config/mise/config.toml) | the cross-platform half: tools, env, packages, dotfiles |
-| [`config.linux.toml`](home/.config/mise/config.linux.toml) | the Linux-only half: 1Password apt source, the `op-ssh-agent` systemd unit, script and directories. mise loads it only on Linux |
+| [`config.linux.toml`](home/.config/mise/config.linux.toml) | the Linux-only half: the openchamber web UI, the 1Password apt source, the `op-ssh-agent` systemd unit, script and directories. mise loads it only on Linux |
 | [`miserc.toml`](home/.config/mise/miserc.toml) | `auto_env = true` — the switch that activates `config.<os>.toml` by platform. It must live here, not under `[settings]`: these settings are read *before* any config file |
 | `home/` | everything that lands in `$HOME`, at the path it has there |
 | [`systemd/`](systemd/) | the op-ssh-agent unit and its script, deployed by `config.linux.toml` |
@@ -20,14 +20,20 @@ Requires mise 2026.11.4 or newer.
 The same three steps on every machine, after a clone:
 
 ```sh
-make install                                                # 1. the whole machine
+make install                                                # 1. the whole machine, ending with the openchamber server (Linux only)
 mise run set-op-service-account-token <token>               # 2. the 1Password token
 # 3. close the terminal, open a new one
 ```
 
 Step 2 is the only per-machine secret (see *Secrets* below), and step 3 is not
 ritual: the `opencode` alias and `SSH_AUTH_SOCK` are read when the shell
-starts, so a tab opened before the install cannot know about them.
+starts, so a tab opened before the install cannot know about them. On Linux,
+`make install` finishes by starting the openchamber server in the background
+(`make serve` does just that): it listens on <http://localhost:52000>, logs to
+`~/.local/state/openchamber/serve.log`, and is stopped with
+`pkill -f 'openchamber serve'`. It is the one setup step that is WSL-only — the
+package behind it is declared in `config.linux.toml`, so on macOS `make serve`
+says there is nothing to start.
 
 ### 0. Prerequisites, per OS
 
@@ -75,9 +81,9 @@ lives where*. What happens, in order:
 
 | | Linux | macOS |
 |---|---|---|
-| Makefile | mise via the install script | Homebrew (**asks for a password**), then `brew install mise` |
+| Makefile | mise via the install script, then `make serve` starts the openchamber server | Homebrew (**asks for a password**), then `brew install mise`; `make serve` reports nothing to start |
 | `[bootstrap.packages]` | `apt:` entries install — zsh, `1password-cli` (its apt source is declared in `config.linux.toml`), `openssh-client`. `brew:` entries there are skipped, not failed | the reverse: `brew:` entries install, every `apt:` row is reported `skipped` |
-| `config.linux.toml` | loaded: apt source, `~/.config/systemd/user`, the op-ssh-agent unit + script, the service enabled and started | not read at all |
+| `config.linux.toml` | loaded: the openchamber web UI in `[tools]`, the apt source, `~/.config/systemd/user`, the op-ssh-agent unit + script, the service enabled and started | not read at all |
 | `[bootstrap.repos]` | oh-my-zsh clone — only its plugin files are used | same |
 | `[dotfiles]` | symlinks `~/.config/mise/*`, `~/.config/zsh/rc.zsh` (+ the one `source` line in `.zshrc`), `~/.gitconfig`, `~/.config/opencode/opencode.jsonc`, `~/.local/bin/opencode`, … | same |
 | `[bootstrap.user]` | login shell set to zsh | same |
@@ -158,6 +164,7 @@ The repo describes the machine, not the accounts:
 
 ```sh
 make install                                   # mise (and brew on macOS), then bootstrap
+make serve                                     # the openchamber server on :52000 (Linux; a notice on macOS)
 mise bootstrap --yes                           # apply the config
 mise bootstrap --dry-run                       # see what would change
 mise bootstrap plan                            # what apply would do, by part
@@ -209,7 +216,7 @@ first bootstrap, before `~/.config/mise` exists.
 | `[bootstrap.packages]` | System packages, keyed by manager — a manager absent on the host is skipped, which is what lets one file serve both OSes |
 | `[dotfiles]` | The symlink list into `home/`, plus the one `.zshrc` line |
 | `[bootstrap.services.mise-tool-update]` | builtin hourly tool check |
-| `config.linux.toml` | everything Linux-only: the 1password apt source, the systemd directories/files and the `op-ssh-agent` service |
+| `config.linux.toml` | everything Linux-only: the openchamber `[tools]` entry, the 1password apt source, the systemd directories/files and the `op-ssh-agent` service |
 
 ## Neovim
 

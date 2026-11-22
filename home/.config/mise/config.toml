@@ -90,7 +90,10 @@ pnpm = "latest"
 # waiting for the next manual `mise run upgrade` means running a stale one.
 claude-code = { version = "latest", auto_update = true }
 codex = { version = "latest", auto_update = true }
-"npm:@openchamber/web" = { version = "latest", auto_update = true }
+# openchamber — the opencode web UI the `make serve` server runs — is not here:
+# it belongs to the WSL machine only and is declared in config.linux.toml, which
+# a Mac never reads. [tools] merges per tool across the two files, so this file
+# keeps everything both OSes share.
 
 #copilot-cli = "latest"
 #delta = "latest"

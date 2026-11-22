@@ -5,10 +5,18 @@
 # mise.linux.toml symlinks here so a fresh machine run from ~/dotfiles gets
 # these declarations on its very first bootstrap, before ~/.config/mise exists.
 #
-# What belongs here is anything Linux-only in mise's own terms: apt territory
-# and systemd. This is not cosmetics — an "existing user unit" entry like
-# op-ssh-agent is documented Linux-only, and on a machine without a systemd
-# user manager apply does not skip it, it fails.
+# What belongs here is anything Linux-only in mise's own terms: a tool the WSL
+# machine gets and a Mac does not, apt territory and systemd. This is not
+# cosmetics — an "existing user unit" entry like op-ssh-agent is documented
+# Linux-only, and on a machine without a systemd user manager apply does not
+# skip it, it fails.
+
+# The opencode web UI, served by the `make serve` server on :52000. Only this
+# machine wants it, so the package stays out of the cross-platform [tools]; mise
+# merges [tools] per tool, so declaring it here adds it to the shared set rather
+# than replacing it.
+[tools]
+"npm:@openchamber/web" = { version = "latest", auto_update = true }
 
 # 1Password ships through its own APT repository, so it needs the source and
 # signing key before apt:1password-cli can install.
