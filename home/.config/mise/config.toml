@@ -253,11 +253,22 @@ uv = "latest"
 #"~/.config/nvim" = "~/dotfiles/home/.config/nvim"
 "~/.vimrc" = {} 
 "~/.gitconfig" = {}
-"~/.config/opencode/opencode.jsonc" = {}
+# Rendered, not linked: the file's `mcp` block is wrapped in `{% if os() ==
+# "linux" %}`, so the SharePoint server reaches the Linux machine only. On a Mac
+# there is no sharepoint entry at all — `disabled: true` would keep it in the
+# list. The target is generated, so the live file no longer edits the repo
+# through a symlink: change home/.config/opencode/opencode.jsonc and re-run
+# `mise dot apply ~/.config/opencode/opencode.jsonc`, or open the source with
+# `mise dot edit ~/.config/opencode/opencode.jsonc`.
+"~/.config/opencode/opencode.jsonc" = { mode = "template" }
 # Shadows the mise shim (rc.zsh puts ~/.local/bin first in PATH): pulls the
 # LiteLLM key from 1Password with the service account token, so a plain
 # `opencode` replaces `fnox exec -- opencode --standalone`. See the file itself.
 "~/.local/bin/opencode" = {}
+# Same trick for the SharePoint MCP server, which is not a shell command:
+# opencode.jsonc starts this launcher instead of `npx` so the NetCracker login
+# comes from 1Password instead of the config file.
+"~/.local/bin/sharepoint-mcp" = {}
 "~/.config/mise/config.toml" = {}
 "~/.config/mise/config.linux.toml" = {}
 "~/.config/mise/miserc.toml" = {}
@@ -279,7 +290,7 @@ uv = "latest"
 [bootstrap.services.mise-tool-update]
 builtin = "tool-update"
 
-# ~/.local/bin holds the opencode wrapper ([dotfiles] below). The mise
+# ~/.local/bin holds the two 1Password wrappers ([dotfiles] below). The mise
 # installer usually creates it first, but a managed file cannot land in a
 # directory that does not exist yet, so the declaration stays.
 [bootstrap.directories."~/.local/bin"]

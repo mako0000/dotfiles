@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# Launcher for the SharePoint MCP server, the same shape as
+# home/.local/bin/opencode: OpenCode's `mcp.servers.*.environment` only expands
+# `{env:NAME}`, never a shell expression, so a secret cannot be read inline in
+# opencode.jsonc — and it must never be written there either, this file is
+# tracked. Fetch the NetCracker domain credential from the work vault with the
+# service account token (the one that feeds op-ssh-agent and LiteLLM), export
+# it, and exec the MCP server. Nothing is written to disk; `set -e` means a
+# failed `op read` stops here instead of starting a server that would only fail
+# later with the server's sanitized REQUEST_FAILED.
+#
+# The server itself is configured in ~/.config/opencode/opencode.jsonc
+# (SP_SITE_URL, SP_ROOTS, timeouts); only the credential comes from here. Its
+# `command` is `{env:HOME}/.local/bin/sharepoint-mcp` — OpenCode substitutes
+# {env:NAME} through the whole config text, so home stays out of the file.
+#
+# Debugging: never `bash -x` this script. The trace prints the token and the
+# password it exports, and that trace lands in the shell tool's output.
+set -euo pipefail
+
+token_file="$HOME/.config/op/ssh-agent.env"
+[ -r "$token_file" ] || {
+  echo "sharepoint-mcp: $token_file missing — mise run set-op-service-account-token <token>" >&2
+  exit 1
+}
+
+token="$(sed -n 's/^OP_SERVICE_ACCOUNT_TOKEN=//p' "$token_file" | tail -1)"
+
+# OpenCode spawns local MCP servers without a login shell, so neither `op` nor
+# the node mise shims are necessarily on PATH.
+command -v op >/dev/null || export PATH="/usr/bin:$PATH"
+[ -x "$HOME/.local/share/mise/shims/npx" ] && export PATH="$HOME/.local/share/mise/shims:$PATH"
+
+export SP_USERNAME="$(OP_SERVICE_ACCOUNT_TOKEN="$token" op read "op://work/Nc domain/username")"
+export SP_PASSWORD="$(OP_SERVICE_ACCOUNT_TOKEN="$token" op read "op://work/Nc domain/password")"
+
+exec npx -y @alexbuzo/sharepoint-mcp@0.1.0

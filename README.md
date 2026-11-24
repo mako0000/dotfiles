@@ -85,7 +85,7 @@ lives where*. What happens, in order:
 | `[bootstrap.packages]` | `apt:` entries install — zsh, `1password-cli` (its apt source is declared in `config.linux.toml`), `openssh-client`. `brew:` entries there are skipped, not failed | the reverse: `brew:` entries install, every `apt:` row is reported `skipped` |
 | `config.linux.toml` | loaded: the openchamber web UI in `[tools]`, the apt source, `~/.config/systemd/user`, the op-ssh-agent unit + script, the service enabled and started | not read at all |
 | `[bootstrap.repos]` | oh-my-zsh clone — only its plugin files are used | same |
-| `[dotfiles]` | symlinks `~/.config/mise/*`, `~/.config/zsh/rc.zsh` (+ the one `source` line in `.zshrc`), `~/.gitconfig`, `~/.config/opencode/opencode.jsonc`, `~/.local/bin/opencode`, … | same |
+| `[dotfiles]` | symlinks `~/.config/mise/*`, `~/.config/zsh/rc.zsh` (+ the one `source` line in `.zshrc`), `~/.gitconfig`, `~/.local/bin/opencode`, …, and renders `~/.config/opencode/opencode.jsonc` (`mode = "template"`): its `mcp` block is `{% if os() == "linux" %}`, so the SharePoint MCP server is declared here only | same, except the rendered `opencode.jsonc` has no `mcp` block at all — on a Mac the SharePoint server does not exist, rather than being there and disabled |
 | `[bootstrap.user]` | login shell set to zsh | same |
 | `mise install` | the whole toolset — the longest part | same |
 
@@ -136,6 +136,7 @@ the machine stays `op signout`ed.
 |---|---|
 | SSH key `gitlab-work-ssh-key` | **Linux:** the `op-ssh-agent` systemd user service — a real ssh-agent on the conventional socket `~/.1password/agent.sock`, fed by `op` with the token. **macOS:** nothing to install — the 1Password desktop app serves the same socket itself; it does not even need `op`. `SSH_AUTH_SOCK` is exported by `rc.zsh` on both |
 | LiteLLM API key (`op://work/LiteLLM/credential`) | [`home/.local/bin/opencode`](home/.local/bin/opencode) — a wrapper that reads the key with the token and execs the mise shim with `--standalone`. `rc.zsh` aliases `opencode` to it (an alias, not PATH shadowing: `mise activate` fronts the real tool paths) |
+| NetCracker domain login (`op://work/Nc domain/username`, `/password`) | [`home/.local/bin/sharepoint-mcp`](home/.local/bin/sharepoint-mcp) — the SharePoint MCP server is started by this launcher instead of `npx`: `mcp.servers.*.environment` only expands `{env:NAME}`, never a command substitution, so the process that starts the server has to inject `SP_USERNAME`/`SP_PASSWORD` itself |
 
 The token itself lives only in `~/.config/op/ssh-agent.env`. Rotate it in
 1Password, then re-run the step-3 task on each machine.

@@ -37,4 +37,41 @@
       }
     }
   }
+  // Rendered on Linux only: this file is deployed as a mise `template` (see its
+  // [dotfiles] entry), so `os()` decides whether the block below reaches the
+  // machine at all — a Mac gets no sharepoint server, not a disabled one. The
+  // comma belongs to this block rather than to `provider` above, so the file
+  // stays valid JSON when the condition is false.
+{% if os() == "linux" %}
+  ,"mcp": {
+    "servers": {
+      "sharepoint": {
+        "type": "local",
+        // Launcher, not npx: reads SP_USERNAME/SP_PASSWORD from
+        // `op://work/Nc domain` with the service account token and execs the
+        // server. `environment` below only expands {env:NAME}, so a secret has
+        // to be injected by the process that starts the server — and this file
+        // is tracked, so it must not hold one. See home/.local/bin/opencode.
+        "command": [
+          "{env:HOME}/.local/bin/sharepoint-mcp"
+        ],
+        "environment": {
+          "SP_SITE_URL": "https://sps.netcracker.com/intproject/Unified_corporate_processes",
+          "SP_ROOTS": "/intproject/Unified_corporate_processes/Shared Documents/ERP Target Requirements/AI KT - CSG Data Migration PoC/08 CSG Slice Load - Guide and Data",
+          "SP_AUTH": "ntlm",
+          "SP_DOMAIN": "",
+          "SP_DOWNLOAD_DIR": "/tmp/sharepoint-downloads",
+          "SP_TIMEOUT_MS": "30000",
+          "SP_DOWNLOAD_TIMEOUT_MS": "300000",
+          "SP_MAX_DOWNLOAD_BYTES": "536870912"
+        },
+        "timeout": {
+          "startup": 30000,
+          "catalog": 30000,
+          "execution": 360000
+        }
+      }
+    }
+  }
+{% endif %}
 }
