@@ -253,6 +253,9 @@ uv = "latest"
 #"~/.config/nvim" = "~/dotfiles/home/.config/nvim"
 "~/.vimrc" = {} 
 "~/.gitconfig" = {}
+# Needs the parent directory, which nothing else creates on a fresh machine; mise
+# makes it when linking the file. See the file for why one host is named in it.
+"~/.ssh/config" = {}
 # Rendered, not linked: the file's `mcp` block is wrapped in `{% if os() ==
 # "linux" %}`, so the SharePoint server reaches the Linux machine only. On a Mac
 # there is no sharepoint entry at all — `disabled: true` would keep it in the
