@@ -4,6 +4,16 @@
     "session.message.previous": "ctrl+up",
     "session.message.next": "ctrl+down"
   },
+  // Matt Pocock's skills (https://github.com/mattpocock/skills), vendored with
+  // `npx skills add mattpocock/skills --skill '*' -a opencode -y` into
+  // .agents/skills beside skills-lock.json, which pins every one by content hash.
+  // Without this entry OpenCode would see them only when it runs inside this
+  // repo: .agents/skills is auto-discovered as a *project* source. A `skills`
+  // entry is a named source with the highest precedence, so the same 39 files
+  // are available in every project, and the array is merged across config files
+  // rather than replaced. Edit them freely — `npx skills update` overwrites, but
+  // git keeps the diff.
+  "skills": ["~/dotfiles/.agents/skills"],
   "provider": {
     "litellm": {
       "npm": "@ai-sdk/openai-compatible",

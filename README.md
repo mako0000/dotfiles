@@ -219,6 +219,38 @@ first bootstrap, before `~/.config/mise` exists.
 | `[bootstrap.services.mise-tool-update]` | builtin hourly tool check |
 | `config.linux.toml` | everything Linux-only: the openchamber `[tools]` entry, the 1password apt source, the systemd directories/files and the `op-ssh-agent` service |
 
+## Agent skills
+
+Two sources feed OpenCode, and only one of them is this repo.
+
+The **own** skills — the NetCracker workflows — live in a separate repo
+(`~/mako-agent-workflows`), whose `install.sh` symlinks `skills/`, `agents/`,
+`commands/` and `tools/` into `~/.config/opencode`. Nothing here touches them.
+
+The **borrowed** skills are [mattpocock/skills](https://github.com/mattpocock/skills),
+vendored by the [skills CLI](https://skills.sh) into `.agents/skills/` — real
+files, not a submodule, so they can be edited in place. `skills-lock.json`
+beside them pins every skill by content hash, and it is committed: that is what
+makes the vendor tree reviewable and `npx skills update` a diff instead of a
+surprise.
+
+```bash
+cd ~/dotfiles
+npx skills add mattpocock/skills --skill '*' -a opencode -y   # add or re-vendor
+npx skills update -y                                          # bump to upstream
+npx skills list                                               # what is installed
+```
+
+`.agents/skills` would be auto-discovered **only inside this repo** — it is a
+*project* source. The `"skills"` array in
+[home/.config/opencode/opencode.jsonc](home/.config/opencode/opencode.jsonc)
+registers the same directory as a named source, which is merged across configs
+and wins precedence, so every project sees these files. It is a `~/dotfiles`
+path, so the clone has to stay where `make install` put it.
+
+`setup-matt-pocock-skills` is meant to be run once **per project** before the
+engineering skills it configures (issue tracker, triage labels, doc layout).
+
 ## Neovim
 
 The LazyVim config under `home/.config/nvim/` is kept in the repo but not
