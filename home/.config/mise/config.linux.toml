@@ -1,7 +1,8 @@
 # The Linux-only half of the machine. `auto_env = true` in miserc.toml makes
 # mise load exactly this file on Linux and ignore it everywhere else (a Mac
-# would read config.macos.toml instead — and needs none of this: the 1Password
-# app there serves the same ~/.1password/agent.sock by itself). Repo-root
+# would read config.macos.toml instead — and needs none of this: there the
+# 1Password app is the agent, and config.macos.toml links its socket to the
+# same ~/.1password/agent.sock). Repo-root
 # mise.linux.toml symlinks here so a fresh machine run from ~/dotfiles gets
 # these declarations on its very first bootstrap, before ~/.config/mise exists.
 #

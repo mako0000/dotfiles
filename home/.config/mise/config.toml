@@ -274,6 +274,7 @@ uv = "latest"
 "~/.local/bin/sharepoint-mcp" = {}
 "~/.config/mise/config.toml" = {}
 "~/.config/mise/config.linux.toml" = {}
+"~/.config/mise/config.macos.toml" = {}
 "~/.config/mise/miserc.toml" = {}
 "~/.config/fnox/config.toml" = {}
 # The whole shell config, ordering included, is one tracked file. ~/.zshrc is

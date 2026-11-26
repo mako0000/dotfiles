@@ -1,0 +1,17 @@
+# The macOS-only half of the machine, the counterpart of config.linux.toml:
+# `auto_env = true` in miserc.toml makes mise load exactly this file on a Mac.
+# Repo-root mise.macos.toml symlinks here for the same first-bootstrap reason.
+
+# rc.zsh and [env] point SSH_AUTH_SOCK at ~/.1password/agent.sock on both OSes.
+# On Linux the op-ssh-agent service creates a real socket there; on a Mac the
+# 1Password app only serves its agent inside its group container, and nothing
+# creates the conventional path — 1Password's own docs say to symlink it. The
+# target only exists while the app runs; a dangling link until then is fine.
+# Without it, ssh itself still works (~/.ssh/config names IdentityAgent), but
+# everything that goes by SSH_AUTH_SOCK — ssh-add, git, other tools — fails
+# with "Error connecting to agent: No such file or directory".
+[bootstrap.directories."~/.1password"]
+mode = "0700"
+
+[dotfiles]
+"~/.1password/agent.sock" = "~/Library/Group Containers/2BUA8C4S2C.com.1password/t/agent.sock"

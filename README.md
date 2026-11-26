@@ -8,6 +8,7 @@ dotfile symlinks, services, login shell and tools.
 |---|---|
 | [`mise.toml`](mise.toml) → [`home/.config/mise/config.toml`](home/.config/mise/config.toml) | the cross-platform half: tools, env, packages, dotfiles |
 | [`config.linux.toml`](home/.config/mise/config.linux.toml) | the Linux-only half: the openchamber web UI, the 1Password apt source, the `op-ssh-agent` systemd unit, script and directories. mise loads it only on Linux |
+| [`config.macos.toml`](home/.config/mise/config.macos.toml) | the macOS-only half: the `~/.1password/agent.sock` symlink to the 1Password app's socket. mise loads it only on macOS |
 | [`miserc.toml`](home/.config/mise/miserc.toml) | `auto_env = true` — the switch that activates `config.<os>.toml` by platform. It must live here, not under `[settings]`: these settings are read *before* any config file |
 | `home/` | everything that lands in `$HOME`, at the path it has there |
 | [`systemd/`](systemd/) | the op-ssh-agent unit and its script, deployed by `config.linux.toml` |
@@ -84,6 +85,7 @@ lives where*. What happens, in order:
 | Makefile | mise via the install script, then `make serve` starts the openchamber server | Homebrew (**asks for a password**), then `brew install mise`; `make serve` reports nothing to start |
 | `[bootstrap.packages]` | `apt:` entries install — zsh, `1password-cli` (its apt source is declared in `config.linux.toml`), `openssh-client`. `brew:` entries there are skipped, not failed | the reverse: `brew:` entries install, every `apt:` row is reported `skipped` |
 | `config.linux.toml` | loaded: the openchamber web UI in `[tools]`, the apt source, `~/.config/systemd/user`, the op-ssh-agent unit + script, the service enabled and started | not read at all |
+| `config.macos.toml` | not read at all | loaded: `~/.1password/agent.sock` linked to the 1Password app's socket |
 | `[bootstrap.repos]` | oh-my-zsh clone — only its plugin files are used | same |
 | `[dotfiles]` | symlinks `~/.config/mise/*`, `~/.config/zsh/rc.zsh` (+ the one `source` line in `.zshrc`), `~/.gitconfig`, `~/.local/bin/opencode`, …, and renders `~/.config/opencode/opencode.jsonc` (`mode = "template"`): its `mcp` block is `{% if os() == "linux" %}`, so the SharePoint MCP server is declared here only | same, except the rendered `opencode.jsonc` has no `mcp` block at all — on a Mac the SharePoint server does not exist, rather than being there and disabled |
 | `[bootstrap.user]` | login shell set to zsh | same |
@@ -134,7 +136,7 @@ the machine stays `op signout`ed.
 
 | Secret | How it arrives |
 |---|---|
-| SSH key `gitlab-work-ssh-key` | **Linux:** the `op-ssh-agent` systemd user service — a real ssh-agent on the conventional socket `~/.1password/agent.sock`, fed by `op` with the token. **macOS:** nothing to install — the 1Password desktop app serves the same socket itself; it does not even need `op`. `SSH_AUTH_SOCK` is exported by `rc.zsh` on both |
+| SSH key `gitlab-work-ssh-key` | **Linux:** the `op-ssh-agent` systemd user service — a real ssh-agent on the conventional socket `~/.1password/agent.sock`, fed by `op` with the token. **macOS:** nothing to install — the 1Password desktop app is the agent, and does not even need `op`; it serves its socket inside its group container, so `config.macos.toml` symlinks `~/.1password/agent.sock` to it. `SSH_AUTH_SOCK` is exported by `rc.zsh` on both |
 | LiteLLM API key (`op://work/LiteLLM/credential`) | [`home/.local/bin/opencode`](home/.local/bin/opencode) — a wrapper that reads the key with the token and execs the mise shim with `--standalone`. `rc.zsh` aliases `opencode` to it (an alias, not PATH shadowing: `mise activate` fronts the real tool paths) |
 | NetCracker domain login (`op://work/Nc domain/username`, `/password`) | [`home/.local/bin/sharepoint-mcp`](home/.local/bin/sharepoint-mcp) — the SharePoint MCP server is started by this launcher instead of `npx`: `mcp.servers.*.environment` only expands `{env:NAME}`, never a command substitution, so the process that starts the server has to inject `SP_USERNAME`/`SP_PASSWORD` itself |
 
@@ -206,8 +208,8 @@ relative, and from elsewhere mise resolves them against the wrong root and
 every source "disappears". Absolute paths do not help either — CI does not
 live in `~/dotfiles`.
 
-The repo-root `mise.toml`, `mise.linux.toml` and `.miserc.toml` symlinks exist
-so a run from `~/dotfiles` finds all three pieces of the config on its very
+The repo-root `mise.toml`, `mise.linux.toml`, `mise.macos.toml` and `.miserc.toml`
+symlinks exist so a run from `~/dotfiles` finds every piece of the config on its very
 first bootstrap, before `~/.config/mise` exists.
 
 | Section | What it describes |
@@ -218,6 +220,7 @@ first bootstrap, before `~/.config/mise` exists.
 | `[dotfiles]` | The symlink list into `home/`, plus the one `.zshrc` line |
 | `[bootstrap.services.mise-tool-update]` | builtin hourly tool check |
 | `config.linux.toml` | everything Linux-only: the openchamber `[tools]` entry, the 1password apt source, the systemd directories/files and the `op-ssh-agent` service |
+| `config.macos.toml` | everything macOS-only: the `~/.1password/agent.sock` symlink |
 
 ## Agent skills
 

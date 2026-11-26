@@ -10,8 +10,9 @@
 export PATH="$HOME/.local/bin:$PATH:$HOME/.local/share/mise/shims"
 
 # The op-ssh-agent user service serves the 1Password key to a real ssh-agent
-# on the conventional 1Password socket path (the macOS 1Password app uses the
-# same one); git and ssh find the agent through this. mise's [env] carries the
+# on the conventional 1Password socket path (on macOS, config.macos.toml links
+# that path to the 1Password app's own socket); git and ssh find the agent
+# through this. mise's [env] carries the
 # same value for mise-managed processes; this is the interactive-shell half.
 export SSH_AUTH_SOCK="$HOME/.1password/agent.sock"
 
